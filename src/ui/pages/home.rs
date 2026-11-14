@@ -139,7 +139,7 @@ fn history(hub: &mut Hub, ui: &mut Ui) {
             search_row(hub, ui);
         }
         if hub.data.search.trim().is_empty() {
-            widgets::empty_state(ui, Icon::Mic, "Hold fn and speak in any app", "Your transcripts will show up here.");
+            widgets::empty_state(ui, Icon::Mic, "Hold fn or ⌃ ⌥ and speak in any app", "Your transcripts will show up here.");
         } else {
             widgets::empty_state(ui, Icon::Search, "No matches", "No transcripts match your search.");
         }

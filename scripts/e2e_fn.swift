@@ -1,6 +1,6 @@
 // End-to-end driver: presses Murmur's hotkeys at the HID level while `say` speaks into the room,
 // so the event tap, microphone capture, transcription and paste all run for real.
-// Usage: e2e_fn [--ptt | --handsfree | --cancel] "phrase to speak"
+// Usage: e2e_fn [--ptt | --chord | --handsfree | --cancel] "phrase to speak"
 import CoreGraphics
 import Foundation
 
@@ -47,6 +47,15 @@ case "--cancel":
     post(53, down: true, flags: .maskSecondaryFn)  // Esc while still holding Fn
     post(53, down: false, flags: .maskSecondaryFn)
     fn(false)
+case "--chord":
+    // Ctrl+Option push-to-talk, as on keyboards without an Fn key macOS can see.
+    post(59, down: true, flags: .maskControl, flagsChanged: true)
+    post(58, down: true, flags: [.maskControl, .maskAlternate], flagsChanged: true)
+    Thread.sleep(forTimeInterval: 0.4)
+    speak(phrase)
+    Thread.sleep(forTimeInterval: 0.5)
+    post(58, down: false, flags: .maskControl, flagsChanged: true)
+    post(59, down: false, flags: [], flagsChanged: true)
 default:
     fn(true)
     Thread.sleep(forTimeInterval: 0.4)  // let the recorder open the mic before speech starts

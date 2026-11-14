@@ -34,8 +34,8 @@ cp -R target/Murmur.app /Applications/
 
 | Action | Keys |
 |---|---|
-| Push-to-talk | Hold **fn**, speak, release |
-| Hands-free | **fn + space**; press again to stop |
+| Push-to-talk | Hold **fn**, speak, release. On keyboards without an fn key macOS can see (most third-party keyboards), hold **⌃ ⌥** instead |
+| Hands-free | **fn + space** or **⌃ ⌥ + space**; press again to stop |
 | Cancel | **esc** |
 | Paste last transcript | **⌘ ⌃ V** |
 

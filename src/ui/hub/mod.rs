@@ -440,11 +440,12 @@ impl Hub {
     }
 
     fn help_modal(&mut self, ctx: &egui::Context, t: &Theme) {
-        let out = widgets::modal(ctx, "help_modal", vec2(420.0, 260.0), |ui| {
+        let out = widgets::modal(ctx, "help_modal", vec2(440.0, 320.0), |ui| {
             widgets::dialog_body(ui, "Using Murmur", |ui| {
                 for (keys, what) in [
                     ("Hold fn", "Speak, release to paste"),
-                    ("fn + space", "Hands-free dictation"),
+                    ("Hold ⌃ ⌥", "The same, on keyboards without fn"),
+                    ("+ space", "Hands-free dictation"),
                     ("esc", "Cancel the current dictation"),
                 ] {
                     ui.horizontal(|ui| {

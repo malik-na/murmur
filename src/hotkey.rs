@@ -1,6 +1,7 @@
 //! Global hotkeys via a CGEventTap on a dedicated CFRunLoop thread.
 //!
-//! Defaults: Fn hold = push-to-talk, Fn+Space = hands-free toggle, Esc = cancel (only while
+//! Defaults: Fn hold (or Ctrl+Option held alone, for keyboards without a visible Fn key) =
+//! push-to-talk, adding Space = hands-free toggle, Esc = cancel (only while
 //! dictating), Cmd+Ctrl+V = paste last transcript.
 //!
 //! Event ordering the controller must handle: Fn press always emits `PttDown` immediately, so
@@ -79,9 +80,18 @@ pub struct KeyState {
     fn_down: bool,
     /// This Fn press was used for a chord (or began with other modifiers): release emits nothing.
     fn_consumed: bool,
+    /// Ctrl+Option held on its own: the push-to-talk trigger for keyboards without an Fn/Globe
+    /// key macOS can see (most third-party keyboards handle Fn in firmware).
+    chord_down: bool,
+    /// This chord press was used for hands-free or another shortcut: release emits nothing.
+    chord_consumed: bool,
     swallow_space_up: bool,
     swallow_esc_up: bool,
     swallow_v_up: bool,
+}
+
+fn is_chord(flags: u64) -> bool {
+    flags & (FLAG_CONTROL | FLAG_ALT) == FLAG_CONTROL | FLAG_ALT && flags & (FLAG_COMMAND | FLAG_SHIFT) == 0
 }
 
 /// Pure hotkey logic: returns the event to emit and whether to swallow the key event.
@@ -107,8 +117,18 @@ pub fn decide(
             st.fn_down = false;
             (if std::mem::take(&mut st.fn_consumed) { None } else { Some(PttUp) }, false)
         }
-        KeyDown if keycode == KEY_SPACE && st.fn_down => {
-            st.fn_consumed = true;
+        FlagsChanged if is_chord(flags) && !st.chord_down && !st.fn_down => {
+            st.chord_down = true;
+            st.chord_consumed = false;
+            (Some(PttDown), false)
+        }
+        FlagsChanged if !is_chord(flags) && st.chord_down => {
+            st.chord_down = false;
+            (if std::mem::take(&mut st.chord_consumed) { None } else { Some(PttUp) }, false)
+        }
+        KeyDown if keycode == KEY_SPACE && (st.fn_down || st.chord_down) => {
+            st.fn_consumed = st.fn_down;
+            st.chord_consumed = st.chord_down;
             st.swallow_space_up = true;
             (if autorepeat { None } else { Some(HandsFreeToggle) }, true)
         }
@@ -135,6 +155,11 @@ pub fn decide(
         KeyUp if keycode == KEY_V && st.swallow_v_up => {
             st.swallow_v_up = false;
             (None, true)
+        }
+        // Ctrl+Option plus another key is someone else's shortcut: drop the recording it started.
+        KeyDown if st.chord_down && !st.chord_consumed => {
+            st.chord_consumed = true;
+            (Some(Cancel), false)
         }
         _ => (None, false),
     }
@@ -294,6 +319,44 @@ mod tests {
         assert_eq!(d(&mut st, KeyUp, KEY_SPACE, 0), (None, true));
         assert_eq!(d(&mut st, KeyDown, KEY_SPACE, 0), (None, false));
         assert_eq!(d(&mut st, KeyUp, KEY_SPACE, 0), (None, false));
+    }
+
+    const CTRL: u16 = 59;
+    const OPT: u16 = 58;
+    const CHORD: u64 = FLAG_CONTROL | FLAG_ALT;
+
+    #[test]
+    fn ctrl_option_is_push_to_talk_for_keyboards_without_fn() {
+        let mut st = KeyState::default();
+        assert_eq!(d(&mut st, FlagsChanged, CTRL, FLAG_CONTROL), (None, false));
+        assert_eq!(d(&mut st, FlagsChanged, OPT, CHORD), (Some(PttDown), false));
+        assert_eq!(d(&mut st, FlagsChanged, OPT, FLAG_CONTROL), (Some(PttUp), false));
+        assert_eq!(d(&mut st, FlagsChanged, CTRL, 0), (None, false));
+    }
+
+    #[test]
+    fn ctrl_option_space_toggles_hands_free() {
+        let mut st = KeyState::default();
+        assert_eq!(d(&mut st, FlagsChanged, OPT, CHORD), (Some(PttDown), false));
+        assert_eq!(d(&mut st, KeyDown, KEY_SPACE, CHORD), (Some(HandsFreeToggle), true));
+        assert_eq!(d(&mut st, KeyUp, KEY_SPACE, CHORD), (None, true));
+        assert_eq!(d(&mut st, FlagsChanged, OPT, 0), (None, false));
+    }
+
+    #[test]
+    fn ctrl_option_with_another_key_cancels_and_passes_the_key_through() {
+        let mut st = KeyState::default();
+        assert_eq!(d(&mut st, FlagsChanged, OPT, CHORD), (Some(PttDown), false));
+        assert_eq!(d(&mut st, KeyDown, 123, CHORD), (Some(Cancel), false));
+        assert_eq!(d(&mut st, KeyDown, 123, CHORD), (None, false));
+        assert_eq!(d(&mut st, FlagsChanged, OPT, 0), (None, false));
+    }
+
+    #[test]
+    fn ctrl_option_with_command_or_shift_is_not_a_trigger() {
+        let mut st = KeyState::default();
+        assert_eq!(d(&mut st, FlagsChanged, OPT, CHORD | FLAG_COMMAND), (None, false));
+        assert_eq!(d(&mut st, FlagsChanged, OPT, CHORD | FLAG_SHIFT), (None, false));
     }
 
     #[test]

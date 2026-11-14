@@ -42,8 +42,10 @@ pub fn show(hub: &mut Hub, ui: &mut Ui) {
             let f = |font| egui::TextFormat::simple(font, t.text_muted);
             job.append("Hold ", 0.0, f(crate::ui::theme::regular(13.0)));
             job.append("fn", 0.0, egui::TextFormat::simple(crate::ui::theme::semibold(13.0), t.text));
-            job.append(" and speak. ", 0.0, f(crate::ui::theme::regular(13.0)));
-            job.append("fn + space", 0.0, egui::TextFormat::simple(crate::ui::theme::semibold(13.0), t.text));
+            job.append(" or ", 0.0, f(crate::ui::theme::regular(13.0)));
+            job.append("⌃ ⌥", 0.0, egui::TextFormat::simple(crate::ui::theme::semibold(13.0), t.text));
+            job.append(" and speak. Add ", 0.0, f(crate::ui::theme::regular(13.0)));
+            job.append("space", 0.0, egui::TextFormat::simple(crate::ui::theme::semibold(13.0), t.text));
             job.append(" for hands-free.", 0.0, f(crate::ui::theme::regular(13.0)));
             g.row("Shortcuts", job, |ui| {
                 ui.add_enabled(false, Button::secondary("Change").height(32.0).min_width(100.0))
