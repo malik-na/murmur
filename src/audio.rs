@@ -201,7 +201,10 @@ pub fn rms(samples: &[f32]) -> f32 {
 const TRIM_FRAME: usize = 320; // 20 ms at 16 kHz
 const TRIM_MARGIN: usize = 4_000; // 250 ms kept on each side of the speech
 
-/// Strips leading and trailing silence (keeping a 250 ms margin) so whisper has less to encode.
+/// Strips leading and trailing silence (keeping a 250 ms margin). Not used by `transcribe`: it
+/// saved no time on its own (whisper encodes a fixed 30 s window), and with a smaller encoder
+/// window it cost accuracy on real microphone audio.
+#[allow(dead_code)]
 /// The threshold adapts to the clip: a multiple of its noise floor (10th-percentile frame RMS) and
 /// a fraction of its loudest frame, so mic hiss is treated as silence but quiet words are kept.
 /// Returns the input unchanged when nothing clearly rises above the noise.

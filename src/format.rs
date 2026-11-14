@@ -324,7 +324,9 @@ pub fn llm_cleanup(
     let body = serde_json::json!({
         "model": model,
         "max_tokens": max_tokens_for(text),
-        "temperature": 0,
+        // Current Claude models reject sampling parameters (temperature/top_p/top_k), and thinking
+        // only adds latency to a cleanup pass; disabling it is allowed at the default effort.
+        "thinking": { "type": "disabled" },
         "system": system_prompt(),
         "messages": [{ "role": "user", "content": user_message(text, category, tone, vocabulary) }],
     });
@@ -341,7 +343,12 @@ pub fn llm_cleanup(
         let msg = json["error"]["message"].as_str().unwrap_or("unknown error");
         return Err(anyhow!("Claude API {status}: {msg}"));
     }
-    let out = json["content"][0]["text"].as_str().ok_or_else(|| anyhow!("Claude response had no text"))?;
+    // Take the first text block: other block types (e.g. thinking) can come before it.
+    let out = json["content"]
+        .as_array()
+        .and_then(|blocks| blocks.iter().find(|b| b["type"] == "text"))
+        .and_then(|b| b["text"].as_str())
+        .ok_or_else(|| anyhow!("Claude response had no text"))?;
     clean_model_output(out).ok_or_else(|| anyhow!("Claude returned empty text"))
 }
 
@@ -731,52 +738,11 @@ pub fn local_llm_ping(base_url: &str, model: &str) -> Result<()> {
     Ok(())
 }
 
-static CLEAN_CUES: Lazy<Regex> = Lazy::new(|| {
-    re(r"(?i),\s*no,|\b(?:u+m+|u+h+|uhm|erm|hm+|ah+|er|i mean|you know|sort of|kind of|like,|no wait|wait no|actually wait|actually no|actually,? (?:make|change|let'?s)|scratch that|never ?mind|or rather|i guess|basically|literally|new paragraph|new line|question mark|exclamation (?:point|mark)|full stop|comma|period)\b")
-});
-
-/// False when the AI cleanup pass can't add value: a very short dictation, or text that already
-/// reads as clean. Conservative: true when unsure.
+/// Only very short dictations skip the AI pass. Whisper's output often *looks* clean (capitals,
+/// full stops) while containing misheard words ("past phrase" for "passphrase") that the model
+/// fixes from context, so skipping on punctuation alone cost far more accuracy than it saved time.
 pub fn needs_ai_cleanup(raw: &str) -> bool {
-    let text = raw.trim();
-    let words: Vec<&str> = text.split_whitespace().collect();
-    if words.len() <= 4 {
-        return false;
-    }
-    if !text.ends_with(['.', '?', '!']) || CLEAN_CUES.is_match(text) {
-        return true;
-    }
-    // Adjacent repeated words (stutters).
-    let norm = |w: &str| w.trim_matches(|c: char| !c.is_alphanumeric()).to_lowercase();
-    if words.windows(2).any(|p| {
-        let (a, b) = (norm(p[0]), norm(p[1]));
-        !a.is_empty() && a == b
-    }) {
-        return true;
-    }
-    // Run-ons: too many words without any punctuation, and uncapitalized sentence starts.
-    let mut run = 0;
-    let mut start = true;
-    for w in &words {
-        if start {
-            match w.trim_start_matches(|c: char| !c.is_alphanumeric()).chars().next() {
-                Some(c) if c.is_lowercase() => return true,
-                _ => {}
-            }
-        }
-        run += 1;
-        let last = w.chars().last().unwrap_or(' ');
-        let ends_sentence = matches!(last, '.' | '?' | '!');
-        if ends_sentence || matches!(last, ',' | ';' | ':') {
-            run = 0;
-        }
-        if run > 20 {
-            return true;
-        }
-        // "e.g." / "Dr." style abbreviations are not sentence ends; stay conservative on them.
-        start = ends_sentence && w.trim_end_matches(['.', '?', '!']).len() > 2;
-    }
-    false
+    raw.split_whitespace().count() > 4
 }
 
 /// Map the frontmost app to a style category.
@@ -1107,30 +1073,11 @@ mod tests {
     }
 
     #[test]
-    fn needs_cleanup_verdicts() {
-        for clean in [
-            "Sounds good to me.",
-            "Okay. Three things. First, fix the login bug. Second, update the docs. What do you think?",
-            "I'll send the report over by Friday afternoon.",
-            "Can you review the pull request when you get a chance?",
-        ] {
-            assert!(!needs_ai_cleanup(clean), "{clean}");
-        }
-        for dirty in [
-            "Hey so I talked to Priya and she said the launch is moving to the 14th which honestly works better for us because design still needs a few days so can you update the roadmap",
-            "Actually wait, let's not merge that yet.",
-            "I think we should um ship it on Friday.",
-            "We need to to fix the build before lunch.",
-            "let's meet at three tomorrow afternoon",
-            "Let's meet at 3, no, 4pm tomorrow.",
-            "Thanks for the update new paragraph see you soon.",
-            "Send it to Sam and scratch that send it to Priya.",
-            "Okay so the thing is we should probably look at it again soon",
-            "i think that works for me. Let me check.",
-            "That sounds good to me",
-        ] {
-            assert!(needs_ai_cleanup(dirty), "{dirty}");
-        }
+    fn needs_cleanup_only_skips_very_short() {
+        assert!(!needs_ai_cleanup("Sounds good to me."));
         assert!(!needs_ai_cleanup("yes ok sure"));
+        // Tidy-looking but misheard: must still reach the model.
+        assert!(needs_ai_cleanup("Stop or the runs until we know more."));
+        assert!(needs_ai_cleanup("If the past phrase works, then why do you need another one?"));
     }
 }
