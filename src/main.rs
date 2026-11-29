@@ -205,8 +205,9 @@ fn cleanup_budget(limit_ms: u64, words: u32) -> Duration {
 /// Local model first, then the cloud provider, inside one time budget. None means paste the local-rules text.
 /// Actionable cloud failures are reported to `ui` (a toast once per kind, plus the Settings banner).
 ///
-/// The budget is enforced here, not only by the HTTP client: ureq's timeouts don't cover DNS lookup,
-/// so a stalled resolver could otherwise hold the paste for many seconds. A late reply is dropped.
+/// The budget is enforced here, not only by the HTTP client: ureq's timeouts don't cover DNS lookup
+/// or the Keychain read of the API key (which blocks on an access prompt), either of which could
+/// otherwise hold the paste. A late reply is dropped.
 fn ai_cleanup(
     s: &Settings,
     text: &str,
