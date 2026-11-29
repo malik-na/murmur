@@ -200,39 +200,122 @@ pub fn rms(samples: &[f32]) -> f32 {
 
 /// Band-limited resampler: Hann-windowed sinc evaluated at each output position.
 /// The cutoff tracks the lower of the two Nyquist rates, so downsampling is anti-aliased.
+///
+/// Output sample `i` sits at input position `i * from / to`, whose fractional part takes only
+/// `to / gcd(from, to)` values (1 for 48 → 16 kHz, 160 for 44.1 → 16 kHz). The filter weights for
+/// each of those phases are computed once, so the per-sample loop is a plain dot product.
 pub fn resample(input: &[f32], from: u32, to: u32) -> Vec<f32> {
     if from == to || input.is_empty() || from == 0 || to == 0 {
         return input.to_vec();
     }
-    let step = from as f64 / to as f64;
+    let g = gcd(from, to);
+    let (num, den) = (u64::from(from / g), u64::from(to / g));
     // Cutoff in cycles per input sample, a little under the output Nyquist.
     let fc = 0.5 * (to as f64 / from as f64).min(1.0) * 0.92;
     let half = (8.0 / (2.0 * fc)).ceil() as isize; // ~8 zero crossings per side
-    let out_len = ((input.len() as f64) / step).floor() as usize;
+    let taps = 2 * half as usize;
+    // weights[p * taps + j] is the weight of input sample `center - half + 1 + j` at phase p.
+    let weight = |d: f64| {
+        let x = 2.0 * fc * d;
+        let sinc = if x.abs() < 1e-9 { 1.0 } else { (std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x) };
+        sinc * (0.5 + 0.5 * (std::f64::consts::PI * d / half as f64).cos())
+    };
+    let weights: Vec<f64> = (0..den)
+        .flat_map(|p| {
+            let frac = p as f64 / den as f64;
+            (0..taps).map(move |j| frac + (half - 1 - j as isize) as f64)
+        })
+        .map(weight)
+        .collect();
+    let wsums: Vec<f64> = weights.chunks(taps).map(|w| w.iter().sum()).collect();
+
     let n = input.len() as isize;
+    let out_len = (input.len() as u64 * den / num) as usize;
     let mut out = Vec::with_capacity(out_len);
-    for i in 0..out_len {
-        let t = i as f64 * step;
-        let center = t.floor() as isize;
-        let (mut acc, mut wsum) = (0f64, 0f64);
-        for k in (center - half + 1).max(0)..=(center + half).min(n - 1) {
-            let d = t - k as f64;
-            let x = 2.0 * fc * d;
-            let sinc = if x.abs() < 1e-9 { 1.0 } else { (std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x) };
-            let win = 0.5 + 0.5 * (std::f64::consts::PI * d / half as f64).cos();
-            let w = sinc * win;
-            acc += input[k as usize] as f64 * w;
-            wsum += w;
-        }
+    for i in 0..out_len as u64 {
+        let pos = i * num;
+        let (center, p) = ((pos / den) as isize, (pos % den) as usize);
+        let w = &weights[p * taps..(p + 1) * taps];
+        let lo = center - half + 1;
+        let (acc, wsum) = if lo >= 0 && center + half < n {
+            let x = &input[lo as usize..lo as usize + taps];
+            (x.iter().zip(w).map(|(&s, &w)| f64::from(s) * w).sum::<f64>(), wsums[p])
+        } else {
+            // Near the ends the window is cut off; renormalize by the weights that remain.
+            (lo.max(0)..=(center + half).min(n - 1))
+                .map(|k| (f64::from(input[k as usize]) * w[(k - lo) as usize], w[(k - lo) as usize]))
+                .fold((0.0, 0.0), |(a, s), (x, w)| (a + x, s + w))
+        };
         out.push(if wsum.abs() > 1e-12 { (acc / wsum) as f32 } else { 0.0 });
     }
     out
+}
+
+fn gcd(mut a: u32, mut b: u32) -> u32 {
+    while b != 0 {
+        (a, b) = (b, a % b);
+    }
+    a
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::f32::consts::PI;
+
+    /// The original per-sample implementation, kept to check the precomputed one against.
+    fn resample_reference(input: &[f32], from: u32, to: u32) -> Vec<f32> {
+        if from == to || input.is_empty() || from == 0 || to == 0 {
+            return input.to_vec();
+        }
+        let step = from as f64 / to as f64;
+        // Cutoff in cycles per input sample, a little under the output Nyquist.
+        let fc = 0.5 * (to as f64 / from as f64).min(1.0) * 0.92;
+        let half = (8.0 / (2.0 * fc)).ceil() as isize; // ~8 zero crossings per side
+        let out_len = ((input.len() as f64) / step).floor() as usize;
+        let n = input.len() as isize;
+        let mut out = Vec::with_capacity(out_len);
+        for i in 0..out_len {
+            let t = i as f64 * step;
+            let center = t.floor() as isize;
+            let (mut acc, mut wsum) = (0f64, 0f64);
+            for k in (center - half + 1).max(0)..=(center + half).min(n - 1) {
+                let d = t - k as f64;
+                let x = 2.0 * fc * d;
+                let sinc = if x.abs() < 1e-9 { 1.0 } else { (std::f64::consts::PI * x).sin() / (std::f64::consts::PI * x) };
+                let win = 0.5 + 0.5 * (std::f64::consts::PI * d / half as f64).cos();
+                let w = sinc * win;
+                acc += input[k as usize] as f64 * w;
+                wsum += w;
+            }
+            out.push(if wsum.abs() > 1e-12 { (acc / wsum) as f32 } else { 0.0 });
+        }
+        out
+    }
+
+    #[test]
+    fn resample_matches_reference() {
+        let x: Vec<f32> = (0..30_000).map(|i| ((i as f32 * 0.37).sin() + (i as f32 * 0.011).cos()) * 0.4).collect();
+        for (from, to) in [(48_000, 16_000), (44_100, 16_000), (8_000, 16_000), (22_050, 16_000), (96_000, 16_000)] {
+            let (a, b) = (resample(&x, from, to), resample_reference(&x, from, to));
+            assert_eq!(a.len(), b.len(), "{from}->{to}");
+            let worst = a.iter().zip(&b).map(|(p, q)| (p - q).abs()).fold(0.0, f32::max);
+            assert!(worst < 1e-5, "{from}->{to}: max diff {worst}");
+        }
+    }
+
+    #[test]
+    #[ignore = "timing; run with --ignored --nocapture"]
+    fn resample_speed() {
+        let x = sine(440.0, 48_000, 30.0, 0.5);
+        for (name, f) in [("precomputed", resample as fn(&[f32], u32, u32) -> Vec<f32>), ("reference", resample_reference)] {
+            for (from, input) in [(48_000, &x), (44_100, &x)] {
+                let t = std::time::Instant::now();
+                let out = f(input, from, 16_000);
+                println!("{name:<12} {from} Hz, 30 s: {:>6.1} ms ({} samples)", t.elapsed().as_secs_f64() * 1e3, out.len());
+            }
+        }
+    }
 
     fn sine(freq: f32, rate: u32, secs: f32, amp: f32) -> Vec<f32> {
         (0..(rate as f32 * secs) as usize).map(|i| amp * (2.0 * PI * freq * i as f32 / rate as f32).sin()).collect()
