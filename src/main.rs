@@ -204,16 +204,49 @@ fn cleanup_budget(limit_ms: u64, words: u32) -> Duration {
 
 /// Local model first, then the cloud provider, inside one time budget. None means paste the local-rules text.
 /// Actionable cloud failures are reported to `ui` (a toast once per kind, plus the Settings banner).
+///
+/// The budget is enforced here, not only by the HTTP client: ureq's timeouts don't cover DNS lookup
+/// or the Keychain read of the API key (which blocks on an access prompt), either of which could
+/// otherwise hold the paste. A late reply is dropped.
 fn ai_cleanup(
     s: &Settings,
     text: &str,
     category: StyleCategory,
     tone: Tone,
     vocabulary: &[String],
+    ui: Option<&Arc<UiShared>>,
+) -> Option<String> {
+    let deadline = Instant::now() + cleanup_budget(s.llm_timeout_ms, format::word_count(text));
+    let (s, text, vocabulary, ui) = (s.clone(), text.to_owned(), vocabulary.to_vec(), ui.cloned());
+    by_deadline(deadline + Duration::from_millis(50), move || {
+        ai_cleanup_blocking(&s, &text, category, tone, &vocabulary, ui.as_deref(), deadline)
+    })
+    .unwrap_or_else(|| {
+        log::warn!("cleanup: over budget; using local rules");
+        None
+    })
+}
+
+/// Runs `f` on its own thread and returns its result if it finishes by `deadline`, else None
+/// (the thread finishes in the background and its result is dropped).
+fn by_deadline<T: Send + 'static>(deadline: Instant, f: impl FnOnce() -> T + Send + 'static) -> Option<T> {
+    let (tx, rx) = crossbeam_channel::bounded(1);
+    std::thread::spawn(move || {
+        let _ = tx.send(f());
+    });
+    rx.recv_deadline(deadline).ok()
+}
+
+fn ai_cleanup_blocking(
+    s: &Settings,
+    text: &str,
+    category: StyleCategory,
+    tone: Tone,
+    vocabulary: &[String],
     ui: Option<&UiShared>,
+    deadline: Instant,
 ) -> Option<String> {
     let started = Instant::now();
-    let deadline = started + cleanup_budget(s.llm_timeout_ms, format::word_count(text));
     let remaining = || deadline.saturating_duration_since(Instant::now());
     // A reply far longer than the dictation means the model answered it instead of cleaning it.
     let plausible = |out: &str| out.len() <= text.len() * 2 + 40;
@@ -636,7 +669,7 @@ fn main() -> anyhow::Result<()> {
             "actually wait let's not merge that yet the tests are flaky on main and I want to see a green run first",
         ] {
             let t = Instant::now();
-            let ui = UiShared::default();
+            let ui = Arc::new(UiShared::default());
             match ai_cleanup(&s, raw, StyleCategory::Other, Tone::Casual, &[], Some(&ui)) {
                 Some(out) => println!("[{:>4} ms] {out}", t.elapsed().as_millis()),
                 None => println!("[{:>4} ms] (cloud cleanup failed; see the warning above)", t.elapsed().as_millis()),
@@ -736,5 +769,18 @@ mod tests {
         assert_eq!(cleanup_budget(3000, 20), Duration::from_millis(3000));
         assert_eq!(cleanup_budget(3000, 111), Duration::from_millis(6185));
         assert_eq!(cleanup_budget(3000, 1000), Duration::from_millis(9000));
+    }
+
+    #[test]
+    fn by_deadline_returns_fast_results() {
+        assert_eq!(by_deadline(Instant::now() + Duration::from_secs(1), || 7), Some(7));
+    }
+
+    #[test]
+    fn by_deadline_gives_up_on_slow_work() {
+        let t = Instant::now();
+        let r = by_deadline(t + Duration::from_millis(100), || std::thread::sleep(Duration::from_secs(3)));
+        assert_eq!(r, None);
+        assert!(t.elapsed() < Duration::from_millis(500), "waited {:?}", t.elapsed());
     }
 }
