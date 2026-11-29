@@ -347,9 +347,17 @@ impl Hub {
         ui.painter().rect_stroke(card, 16.0, Stroke::new(1.0_f32, t.border), StrokeKind::Inside);
     }
 
-    /// App-wide notices above any page: missing speech model, last dictation error.
+    /// App-wide notices above any page: hotkey permission problems, missing speech model, last
+    /// dictation error.
     fn banners(&mut self, ui: &mut Ui) {
         let t = Theme::of(ui);
+        if let Some((msg, pane)) = self.shared.hotkey_warning.lock().unwrap().clone() {
+            notice(ui, t.danger, Icon::Warning, &msg, |ui| {
+                if ui.add(widgets::Button::secondary("Open Privacy Settings").small()).clicked() {
+                    std::thread::spawn(move || crate::context::open_privacy_pane(pane));
+                }
+            });
+        }
         let status = self.shared.model_status.lock().unwrap().clone();
         if status == "missing" {
             notice(ui, t.accent, Icon::Info, "No speech model is installed yet. Download one to start dictating.", |ui| {

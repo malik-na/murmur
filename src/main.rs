@@ -679,14 +679,15 @@ fn main() -> anyhow::Result<()> {
         log::warn!("Accessibility permission missing: hotkeys and paste won't work until granted");
     }
     if let Err(e) = hotkey::start_hotkey_listener(tx.clone(), shared.dictation_active.clone()) {
-        *shared.last_error.lock().unwrap() = Some(format!("Hotkey unavailable: {e}"));
+        *shared.hotkey_warning.lock().unwrap() = Some((format!("Hotkey unavailable: {e}"), "Accessibility"));
         log::error!("hotkey listener failed: {e}");
     } else if !hotkey::input_monitoring_granted() {
-        *shared.last_error.lock().unwrap() = Some(
+        *shared.hotkey_warning.lock().unwrap() = Some((
             "Input Monitoring is off for Murmur, so the dictation key only works while Murmur is in front. \
-             Turn it on in System Settings > Privacy & Security > Input Monitoring, then reopen Murmur."
+             Turn it on in Privacy & Security > Input Monitoring, then reopen Murmur."
                 .into(),
-        );
+            "ListenEvent",
+        ));
         log::warn!("Input Monitoring permission missing: hotkeys only work while Murmur is frontmost");
     }
 
