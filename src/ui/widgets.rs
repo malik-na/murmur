@@ -513,16 +513,12 @@ fn control_border(t: &Theme, hovered: bool, focused: bool) -> Color32 {
 /// The returned response is marked `changed()` when the selection changes.
 pub fn dropdown<T: PartialEq + Clone, S: AsRef<str>>(
     ui: &mut Ui,
-    id_salt: impl Hash,
     selected: &mut T,
     options: &[(T, S)],
     width: f32,
 ) -> Response {
     let t = Theme::of(ui);
-    let id = ui.id().with(("dropdown", id_salt));
     let (rect, mut resp) = ui.allocate_exact_size(vec2(width, 32.0), Sense::click());
-    let resp_id = resp.id;
-    let _ = id;
     let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&resp));
     let label = options.iter().find(|(v, _)| v == selected).map(|(_, l)| l.as_ref().to_owned()).unwrap_or_default();
     if ui.is_rect_visible(rect) {
@@ -543,7 +539,6 @@ pub fn dropdown<T: PartialEq + Clone, S: AsRef<str>>(
             .galley(pos2(clip.left(), rect.center().y - g.size().y / 2.0), g, fade(t.text));
         paint_icon(ui.painter(), pos2(rect.right() - 16.0, rect.center().y), Icon::CaretDown, 13.0, fade(t.text_muted));
     }
-    let _ = resp_id;
     let popup_w = rect.width().max(180.0);
     let frame = Frame::new()
         .fill(t.surface)

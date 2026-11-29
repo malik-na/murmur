@@ -186,7 +186,7 @@ impl Hub {
                 pos2(side.right(), top.bottom()),
                 pos2(full.right() - CARD_INSET, full.bottom() - CARD_INSET),
             );
-            self.top_bar(ui, top, &t);
+            self.top_bar(ui, top);
             self.sidebar(ui, side, &t);
             self.content_card(ui, card, &t);
         });
@@ -201,7 +201,7 @@ impl Hub {
 
     // ---------- chrome ----------
 
-    fn top_bar(&mut self, ui: &mut Ui, rect: Rect, t: &Theme) {
+    fn top_bar(&mut self, ui: &mut Ui, rect: Rect) {
         // Empty top bar area drags the window (title bar is hidden); double-click zooms like a native title bar.
         let drag = ui.interact(rect, ui.id().with("titlebar_drag"), Sense::click_and_drag());
         if drag.drag_started_by(egui::PointerButton::Primary) {
@@ -224,7 +224,6 @@ impl Hub {
             self.open_settings(Section::Accounts);
         }
         at(ui, rect.right() - 66.0, Icon::Bell, "No new notifications");
-        let _ = t;
     }
 
     fn sidebar(&mut self, ui: &mut Ui, rect: Rect, t: &Theme) {
@@ -236,7 +235,7 @@ impl Hub {
         // Logo row (centered at y≈80 in a 1350×850 window).
         ui.add_space(14.0);
         let (logo, _) = ui.allocate_exact_size(vec2(inner.width(), 28.0), Sense::hover());
-        let mark = Rect::from_min_size(pos2(logo.left() + if collapsed { 8.0 } else { 8.0 }, logo.top() + 4.0), vec2(22.0, 20.0));
+        let mark = Rect::from_min_size(pos2(logo.left() + 8.0, logo.top() + 4.0), vec2(22.0, 20.0));
         paint_logo_mark(ui.painter(), mark, t.text);
         if !collapsed {
             ui.painter().text(
@@ -416,7 +415,7 @@ impl Hub {
             ui.painter().text(
                 pos2(header.left() + 48.0, header.top() + 26.0),
                 Align2::LEFT_TOP,
-                section.title(),
+                section.label(),
                 super::theme::serif(28.0),
                 t.text,
             );
