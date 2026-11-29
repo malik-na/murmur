@@ -219,10 +219,10 @@ fn make_callback(
 /// Input Monitoring permission). Falls back to a listen-only tap when an active one is refused;
 /// then push-to-talk works but Fn+Space/Esc/Cmd+Ctrl+V leak through to the focused app.
 pub fn start_hotkey_listener(tx: Sender<AppEvent>, dictation_active: Arc<AtomicBool>) -> anyhow::Result<()> {
-    unsafe {
-        if !CGPreflightListenEventAccess() {
-            CGRequestListenEventAccess();
-        }
+    let listen = unsafe { CGPreflightListenEventAccess() };
+    log::info!("hotkey: input monitoring granted={listen} accessibility trusted={}", accessibility_trusted(false));
+    if !listen {
+        unsafe { CGRequestListenEventAccess() };
     }
     let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel::<Result<(), String>>(1);
     std::thread::Builder::new()
@@ -274,6 +274,13 @@ pub fn start_hotkey_listener(tx: Sender<AppEvent>, dictation_active: Arc<AtomicB
         .recv_timeout(Duration::from_secs(5))
         .context("hotkey thread did not start")?
         .map_err(|e| anyhow!(e))
+}
+
+/// Whether Input Monitoring is granted. Without it a tap can still be created (Accessibility is
+/// enough), but macOS hides other apps' key events from it, so hotkeys only fire while Murmur is
+/// frontmost.
+pub fn input_monitoring_granted() -> bool {
+    unsafe { CGPreflightListenEventAccess() }
 }
 
 /// Whether this process is trusted for Accessibility; `prompt` shows the system dialog if not.

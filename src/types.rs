@@ -272,6 +272,9 @@ pub struct UiShared {
     pub levels: std::sync::Arc<std::sync::Mutex<Vec<f32>>>,
     /// Message shown in the pill / hub banner while OverlayState::Error, cleared on next dictation.
     pub last_error: std::sync::Mutex<Option<String>>,
+    /// Hotkey problem found at startup and the Privacy pane that fixes it ("Accessibility" |
+    /// "ListenEvent"). Shown as a hub banner until restart, since grants only apply after reopening.
+    pub hotkey_warning: std::sync::Mutex<Option<(String, &'static str)>>,
     /// "not_loaded" | "loading" | "ready" | "missing" | "downloading 42%" | "error: ..."
     pub model_status: std::sync::Mutex<String>,
     /// Set by the controller whenever history/dictionary changed so the hub re-queries.
