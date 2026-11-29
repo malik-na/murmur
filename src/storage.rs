@@ -29,6 +29,7 @@ impl Db {
         Self::init(conn)
     }
 
+    #[cfg(test)]
     pub fn open_in_memory() -> Result<Db> {
         Self::init(Connection::open_in_memory()?)
     }

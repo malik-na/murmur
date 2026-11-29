@@ -16,8 +16,6 @@ pub enum AppEvent {
     Cancel,
     /// Paste the most recent transcript again.
     PasteLast,
-    /// Show the hub window.
-    OpenHub,
     /// Settings changed the model file or a download finished: reload whisper.
     ReloadModel,
     Quit,
