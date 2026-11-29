@@ -81,7 +81,6 @@ impl Controller {
                     }
                 }
                 AppEvent::ReloadModel => self.load_model(),
-                AppEvent::OpenHub => {}
                 AppEvent::Quit => std::process::exit(0),
             }
         }
@@ -461,7 +460,7 @@ impl Job {
 
         let category = format::categorize_app(self.target.bundle_id.as_deref());
         let tone = s.tone_for(category);
-        let local = format::format_local(&FormatInput { raw: &raw, dictionary: &dictionary, category, tone, smart: s.smart_formatting });
+        let local = format::format_local(&FormatInput { raw: &raw, dictionary: &dictionary, smart: s.smart_formatting });
         let mut used = local.used_dict_ids;
         let mut text = local.text;
         entry.status = "raw_transcript".into();
@@ -547,7 +546,7 @@ fn cli_bench(dir: &str) -> anyhow::Result<()> {
         let raw = transcriber.transcribe(&audio, &settings.language, &[])?;
         let asr = t0.elapsed().as_millis();
         let tone = settings.tone_for(StyleCategory::Other);
-        let local = format::format_local(&FormatInput { raw: &raw, dictionary: &[], category: StyleCategory::Other, tone, smart: true });
+        let local = format::format_local(&FormatInput { raw: &raw, dictionary: &[], smart: true });
         let t1 = Instant::now();
         let needed = format::needs_ai_cleanup(&raw);
         let cleaned = if needed { ai_cleanup(&settings, &local.text, StyleCategory::Other, tone, &[], None) } else { None };
@@ -629,7 +628,7 @@ fn cli_transcribe(path: &str) -> anyhow::Result<()> {
     }
     println!("raw:       {raw}");
     let tone = settings.tone_for(StyleCategory::Other);
-    let local = format::format_local(&FormatInput { raw: &raw, dictionary: &[], category: StyleCategory::Other, tone, smart: true });
+    let local = format::format_local(&FormatInput { raw: &raw, dictionary: &[], smart: true });
     println!("local:     {}", format::apply_tone(&local.text, tone));
     let t2 = Instant::now();
     if let Some(cleaned) = ai_cleanup(&settings, &local.text, StyleCategory::Other, tone, &vocabulary, None) {

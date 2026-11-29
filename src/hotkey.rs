@@ -59,11 +59,6 @@ extern "C" {
     fn AXIsProcessTrustedWithOptions(options: *const c_void) -> bool;
 }
 
-#[link(name = "Carbon", kind = "framework")]
-extern "C" {
-    fn IsSecureEventInputEnabled() -> bool;
-}
-
 /// The live tap's mach port, used to re-enable it from the callback and the watchdog.
 static TAP_PORT: AtomicPtr<c_void> = AtomicPtr::new(std::ptr::null_mut());
 
@@ -290,11 +285,6 @@ pub fn accessibility_trusted(prompt: bool) -> bool {
         let opts = CFDictionary::from_CFType_pairs(&[(key, CFBoolean::from(prompt))]);
         AXIsProcessTrustedWithOptions(opts.as_concrete_TypeRef() as *const c_void)
     }
-}
-
-/// True while some app (e.g. a password field) has Secure Event Input on; the tap sees no keys then.
-pub fn secure_input_enabled() -> bool {
-    unsafe { IsSecureEventInputEnabled() }
 }
 
 #[cfg(test)]

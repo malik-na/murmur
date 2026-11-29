@@ -9,8 +9,6 @@ use std::time::Duration;
 pub struct FormatInput<'a> {
     pub raw: &'a str,
     pub dictionary: &'a [DictEntry],
-    pub category: StyleCategory,
-    pub tone: Tone,
     pub smart: bool,
 }
 
@@ -799,8 +797,6 @@ mod tests {
         format_local(&FormatInput {
             raw,
             dictionary,
-            category: StyleCategory::Other,
-            tone: Tone::Formal,
             smart: true,
         })
     }
@@ -883,7 +879,7 @@ mod tests {
         assert_eq!(out.text, "Parse the JSON file with kubectl, not jasonette");
         assert_eq!(out.used_dict_ids, ["2", "1"]);
         // Corrections still run without smart formatting, but nothing else does.
-        let raw = format_local(&FormatInput { raw: "um jason the the", dictionary: &d, category: StyleCategory::Other, tone: Tone::Casual, smart: false });
+        let raw = format_local(&FormatInput { raw: "um jason the the", dictionary: &d, smart: false });
         assert_eq!(raw.text, "um JSON the the");
         assert_eq!(fmt("nothing here", &d).used_dict_ids, Vec::<String>::new());
     }
