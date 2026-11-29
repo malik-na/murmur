@@ -1,7 +1,7 @@
 //! On-device speech recognition with whisper.cpp (whisper-rs, Metal) and model download.
 
 use anyhow::{anyhow, bail, Context};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use regex::Regex;
 use std::io::{Read, Write};
 use std::path::Path;
@@ -111,14 +111,14 @@ fn vocabulary_prompt(vocabulary: &[String]) -> Option<String> {
     (!words.is_empty()).then(|| format!("Vocabulary: {}.", words.join(", ")))
 }
 
-static SQUARE_TAG: Lazy<Regex> = Lazy::new(|| Regex::new(r"\[[^\]]*\]|♪+").unwrap());
-static SOUND_TAG: Lazy<Regex> = Lazy::new(|| {
+static SQUARE_TAG: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\[[^\]]*\]|♪+").unwrap());
+static SOUND_TAG: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
         r"(?i)[(*][^)*]*\b(music|silence|silent|blank|laugh\w*|applause|inaudible|indistinct|noise|cough\w*|sigh\w*|breath\w*|static|beep\w*|clap\w*|click\w*|foreign language|no audio|sound|upbeat|whoosh\w*)\b[^)*]*[)*]",
     )
     .unwrap()
 });
-static SPACES: Lazy<Regex> = Lazy::new(|| Regex::new(r"\s+").unwrap());
+static SPACES: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\s+").unwrap());
 
 /// Phrases whisper invents on near-silent or very short input.
 const SILENCE_PHRASES: &[&str] = &[
