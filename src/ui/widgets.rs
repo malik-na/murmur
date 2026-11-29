@@ -1,18 +1,4 @@
 //! Reusable hub components matching UI_SPEC.md. Every widget reads its colors from [`Theme::of`].
-//!
-//! Quick reference:
-//! - [`icon`], [`icon_button`] — Phosphor stroke icons ([`Icon`]).
-//! - [`primary_button`], [`secondary_button`], [`Button`] — 36 px rounded buttons (`ui.add_enabled(false, Button::primary("…"))` to disable).
-//! - [`toggle`] — 36×20 iOS-style switch.
-//! - [`section_label`] — 11 px uppercase faint label ("OCTOBER 21, 2026").
-//! - [`card`] — rounded bordered container; [`list_card`] + [`ListCard::row`] — bordered list with dividers & hover.
-//! - [`settings_group`] + [`SettingsGroup::row`] / [`settings_row`] — grouped rows on `surface_sunken`.
-//! - [`underline_tabs`] — "All | Learned" tabs with right-aligned icon buttons.
-//! - [`hero_banner`] + [`hero_chip`] — dismissible gradient banner.
-//! - [`modal`] — centered dialog with dimmed backdrop (Esc / backdrop click closes).
-//! - [`search_field`], [`text_field`], [`pill_badge`], [`divider`], [`empty_state`].
-
-#![allow(dead_code)] // toolkit for the page modules; not every helper is used yet
 
 use super::theme::{self, Theme, TextExt};
 use eframe::egui::{
@@ -51,7 +37,6 @@ pub enum Icon {
     Monitor,
     Shield,
     User,
-    Key,
     CaretDown,
     Check,
     Warning,
@@ -63,7 +48,6 @@ pub enum Icon {
     Envelope,
     Note,
     Keyboard,
-    Clock,
 }
 
 impl Icon {
@@ -93,7 +77,6 @@ impl Icon {
             Icon::Monitor => p::LAPTOP,
             Icon::Shield => p::SHIELD_CHECK,
             Icon::User => p::USER_CIRCLE,
-            Icon::Key => p::KEY,
             Icon::CaretDown => p::CARET_DOWN,
             Icon::Check => p::CHECK,
             Icon::Warning => p::WARNING,
@@ -105,7 +88,6 @@ impl Icon {
             Icon::Envelope => p::ENVELOPE_SIMPLE,
             Icon::Note => p::NOTE_PENCIL,
             Icon::Keyboard => p::KEYBOARD,
-            Icon::Clock => p::CLOCK,
         }
     }
 }
@@ -157,7 +139,6 @@ pub enum ButtonKind {
     /// Warm grey: "Change", "Cancel", "Show me how".
     Secondary,
     /// No fill until hovered.
-    Ghost,
     /// Red: destructive confirmations.
     Danger,
 }
@@ -193,9 +174,6 @@ impl Button {
     pub fn secondary(text: impl Into<String>) -> Self {
         Self::new(ButtonKind::Secondary, text)
     }
-    pub fn ghost(text: impl Into<String>) -> Self {
-        Self::new(ButtonKind::Ghost, text)
-    }
     pub fn danger(text: impl Into<String>) -> Self {
         Self::new(ButtonKind::Danger, text)
     }
@@ -222,7 +200,6 @@ impl Widget for Button {
         let (fill, hover_fill, fg) = match self.kind {
             ButtonKind::Primary => (t.primary_btn_bg, theme::mix(t.primary_btn_bg, t.primary_btn_fg, 0.16), t.primary_btn_fg),
             ButtonKind::Secondary => (t.secondary_btn_bg, theme::mix(t.secondary_btn_bg, t.text, 0.07), t.text),
-            ButtonKind::Ghost => (Color32::TRANSPARENT, t.nav_active, t.text),
             ButtonKind::Danger => (t.danger, theme::mix(t.danger, Color32::BLACK, 0.12), Color32::WHITE),
         };
         let galley = ui.painter().layout_no_wrap(self.text.clone(), theme::medium(self.font_size), fg);
@@ -250,10 +227,6 @@ impl Widget for Button {
 
 pub fn primary_button(ui: &mut Ui, text: &str) -> Response {
     ui.add(Button::primary(text))
-}
-
-pub fn secondary_button(ui: &mut Ui, text: &str) -> Response {
-    ui.add(Button::secondary(text))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -337,14 +310,6 @@ pub fn card_frame(ui: &Ui, fill: Color32) -> Frame {
         .stroke(Stroke::new(1.0_f32, t.border))
         .corner_radius(CornerRadius::same(16))
         .inner_margin(Margin::same(24))
-}
-
-/// Rounded bordered card filling the available width. `fill` is usually `t.surface` or `t.bg`.
-pub fn card<R>(ui: &mut Ui, fill: Color32, add: impl FnOnce(&mut Ui) -> R) -> egui::InnerResponse<R> {
-    card_frame(ui, fill).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        add(ui)
-    })
 }
 
 /// A bordered list (radius 12) whose rows get dividers and a hover highlight. See [`ListCard::row`].
@@ -989,7 +954,3 @@ pub fn dialog_body<R>(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui) -> R) 
         .inner
 }
 
-/// Paints a 1 px border rect (helper for custom cards).
-pub fn stroke_rect(ui: &Ui, rect: Rect, radius: f32, color: Color32, width: f32) {
-    ui.painter().rect_stroke(rect, radius, Stroke::new(width, color), StrokeKind::Inside);
-}
