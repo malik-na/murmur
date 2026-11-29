@@ -265,9 +265,10 @@ fn ai_cleanup_blocking(
         let name = provider.label();
         // Signed in with ChatGPT (plan usage granted): Responses API on the user's plan.
         let plan_token = if provider == CloudProvider::ChatGpt { chatgpt_auth::access_token() } else { None };
+        let model = s.model_for(provider);
         let result = match provider {
             CloudProvider::Claude => accounts::api_key(provider)
-                .map(|key| ("API key", format::llm_cleanup(text, category, tone, vocabulary, &s.llm_model, &key, remaining()))),
+                .map(|key| ("API key", format::llm_cleanup(text, category, tone, vocabulary, model, &key, remaining()))),
             CloudProvider::ChatGpt if plan_token.is_some() => Some((
                 "ChatGPT plan",
                 format::chatgpt_plan_cleanup(
@@ -275,17 +276,13 @@ fn ai_cleanup_blocking(
                     category,
                     tone,
                     vocabulary,
-                    &s.openai_model,
+                    model,
                     plan_token.as_deref().unwrap_or_default(),
                     remaining(),
                 ),
             )),
             CloudProvider::ChatGpt | CloudProvider::Grok => {
-                let (base, model) = if provider == CloudProvider::ChatGpt {
-                    (format::OPENAI_BASE_URL, &s.openai_model)
-                } else {
-                    (format::XAI_BASE_URL, &s.grok_model)
-                };
+                let base = if provider == CloudProvider::ChatGpt { format::OPENAI_BASE_URL } else { format::XAI_BASE_URL };
                 accounts::api_key(provider).map(|key| {
                     let r = format::openai_compatible_cleanup(text, category, tone, vocabulary, base, model, Some(&key), remaining());
                     ("API key", r)
@@ -653,11 +650,7 @@ fn main() -> anyhow::Result<()> {
         s.llm_timeout_ms = 10_000;
         let p = s.cloud_provider;
         let plan = p == CloudProvider::ChatGpt && chatgpt_auth::account().is_some_and(|a| a.plan_usage);
-        let model = match p {
-            CloudProvider::Claude => &s.llm_model,
-            CloudProvider::ChatGpt => &s.openai_model,
-            CloudProvider::Grok => &s.grok_model,
-        };
+        let model = s.model_for(p);
         println!(
             "provider {} · model {model} · credential: {}",
             p.label(),

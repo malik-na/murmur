@@ -161,6 +161,23 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// The cleanup model id configured for `p`.
+    pub fn model_for(&self, p: CloudProvider) -> &str {
+        match p {
+            CloudProvider::Claude => &self.llm_model,
+            CloudProvider::ChatGpt => &self.openai_model,
+            CloudProvider::Grok => &self.grok_model,
+        }
+    }
+
+    pub fn model_for_mut(&mut self, p: CloudProvider) -> &mut String {
+        match p {
+            CloudProvider::Claude => &mut self.llm_model,
+            CloudProvider::ChatGpt => &mut self.openai_model,
+            CloudProvider::Grok => &mut self.grok_model,
+        }
+    }
+
     pub fn tone_for(&self, c: StyleCategory) -> Tone {
         match c {
             StyleCategory::Personal => self.tone_personal,
