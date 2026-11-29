@@ -773,6 +773,20 @@ pub fn word_count(text: &str) -> u32 {
 mod tests {
     use super::*;
 
+    #[test]
+    fn post_applies_per_request_timeout() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", server.local_addr().unwrap());
+        // Accept and hold the connection without ever answering.
+        std::thread::spawn(move || {
+            let _conn = server.accept();
+            std::thread::sleep(Duration::from_secs(5));
+        });
+        let t = std::time::Instant::now();
+        assert!(post(url, Duration::from_millis(200)).send_json(serde_json::json!({})).is_err());
+        assert!(t.elapsed() < Duration::from_secs(2), "took {:?}", t.elapsed());
+    }
+
     fn dict(id: &str, phrase: &str, replacement: Option<&str>, is_snippet: bool) -> DictEntry {
         DictEntry {
             id: id.into(),
