@@ -160,7 +160,7 @@ impl Hub {
     pub fn tick(&mut self, ctx: &egui::Context) {
         match self.save_due {
             Some(t) if Instant::now() >= t => self.flush_settings(),
-            Some(t) => ctx.request_repaint_after(t - Instant::now()),
+            Some(t) => ctx.request_repaint_after_for(t - Instant::now(), crate::types::pill_viewport()),
             None => {}
         }
     }

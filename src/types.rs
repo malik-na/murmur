@@ -279,6 +279,19 @@ pub fn data_dir() -> PathBuf {
     d
 }
 
+/// The dictation bar's viewport. Its window is always shown (transparent when idle), so it is the
+/// one to wake: macOS delivers no redraws to the main window while it is closed (hidden), and the
+/// bar's frame runs the whole UI, tray polling included.
+pub fn pill_viewport() -> egui::ViewportId {
+    egui::ViewportId::from_hash_of("murmur_pill")
+}
+
+/// Runs a UI frame now, whether or not the main window is open.
+pub fn wake(ctx: &egui::Context) {
+    ctx.request_repaint();
+    ctx.request_repaint_of(pill_viewport());
+}
+
 /// State shared between the controller thread and the UI (main thread).
 #[derive(Default)]
 pub struct UiShared {
@@ -318,7 +331,7 @@ impl UiShared {
     /// Repaint now rather than at the next scheduled tick (the pill must react when dictation starts).
     pub fn wake_ui(&self) {
         if let Some(ctx) = self.egui_ctx.lock().unwrap().as_ref() {
-            ctx.request_repaint();
+            wake(ctx);
         }
     }
     pub fn set_model_status(&self, status: impl Into<String>) {

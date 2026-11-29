@@ -24,7 +24,7 @@ impl Tray {
         let (tx, events) = crossbeam_channel::unbounded();
         MenuEvent::set_event_handler(Some(move |e| {
             let _ = tx.send(e);
-            ctx.request_repaint();
+            crate::types::wake(&ctx);
         }));
         let open = MenuItem::new("Open Murmur", true, None);
         let paste = MenuItem::new("Paste last transcript", true, None);

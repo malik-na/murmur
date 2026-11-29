@@ -88,6 +88,7 @@ impl eframe::App for MurmurApp {
                     self.hub_visible = true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                    macos_window::activate_self();
                 }
                 tray::TrayAction::PasteLast => {
                     let _ = self.tx.send(AppEvent::PasteLast);
