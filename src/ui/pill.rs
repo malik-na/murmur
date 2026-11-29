@@ -14,7 +14,7 @@ use crate::types::*;
 use crossbeam_channel::Sender;
 use eframe::egui::{
     self, Align2, Color32, CornerRadius, FontId, Id, Pos2, Rect, Sense, Stroke, StrokeKind, Vec2,
-    ViewportBuilder, ViewportId, WindowLevel,
+    ViewportBuilder, WindowLevel,
 };
 use std::time::Duration;
 
@@ -98,13 +98,10 @@ impl Pill {
         // Resting needs real mouse events for hover; hands-free needs them for its buttons.
         let interactive = (state == OverlayState::ListeningHandsFree || resting_only) && !hidden;
 
-        if hidden {
-            ctx.request_repaint_after(Duration::from_millis(250));
-        } else if toast.is_some() || state != OverlayState::Resting || demo {
-            ctx.request_repaint_after(Duration::from_millis(33));
-        } else {
-            // Resting: poll a bit faster than before so hover feels responsive.
-            ctx.request_repaint_after(Duration::from_millis(100));
+        // Active states animate (levels, spinner, toast fade). At rest nothing changes on its own:
+        // state changes wake the UI and hover arrives as mouse events, so no timer is needed.
+        if !hidden && (toast.is_some() || state != OverlayState::Resting || demo) {
+            ctx.request_repaint_after_for(Duration::from_millis(33), crate::types::pill_viewport());
         }
 
         let builder = ViewportBuilder::default()
@@ -120,7 +117,7 @@ impl Pill {
             .with_position(pos)
             .with_mouse_passthrough(!interactive);
 
-        ctx.show_viewport_immediate(ViewportId::from_hash_of("murmur_pill"), builder, |ctx, _class| {
+        ctx.show_viewport_immediate(crate::types::pill_viewport(), builder, |ctx, _class| {
             egui::CentralPanel::default().frame(egui::Frame::NONE).show(ctx, |ui| {
                 if hidden {
                     return;

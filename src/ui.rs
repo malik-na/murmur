@@ -41,7 +41,7 @@ pub fn run_ui(
             theme::install(&cc.egui_ctx);
             macos_window::disable_app_nap();
             *shared.egui_ctx.lock().unwrap() = Some(cc.egui_ctx.clone());
-            let tray = match tray::Tray::new() {
+            let tray = match tray::Tray::new(cc.egui_ctx.clone()) {
                 Ok(t) => Some(t),
                 Err(e) => {
                     log::error!("tray icon: {e:#}");
@@ -76,8 +76,10 @@ struct MurmurApp {
 
 impl eframe::App for MurmurApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
-        // Keep ticking while hidden so tray events and state changes are noticed.
-        ctx.request_repaint_after(Duration::from_millis(200));
+        // Tray clicks and state changes from other threads wake the UI themselves (`wake_ui`), and
+        // animations schedule their own frames. This slow tick is only a backstop; each idle frame
+        // re-lays out the whole hub, so a 1 s tick alone cost ~0.4% CPU.
+        ctx.request_repaint_after(Duration::from_secs(10));
 
         let actions = self.tray.as_ref().map(|t| t.poll()).unwrap_or_default();
         for action in actions {
@@ -86,6 +88,7 @@ impl eframe::App for MurmurApp {
                     self.hub_visible = true;
                     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                    macos_window::activate_self();
                 }
                 tray::TrayAction::PasteLast => {
                     let _ = self.tx.send(AppEvent::PasteLast);
@@ -108,7 +111,7 @@ impl eframe::App for MurmurApp {
         if self.hub_visible {
             self.hub.show(ctx);
         }
-        self.hub.tick();
+        self.hub.tick(ctx);
 
         let always_visible = self.settings.lock().unwrap().show_overlay;
         let monitor = ctx.input(|i| i.viewport().monitor_size);

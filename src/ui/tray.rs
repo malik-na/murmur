@@ -11,14 +11,21 @@ pub enum TrayAction {
 
 pub struct Tray {
     _icon: TrayIcon,
+    events: crossbeam_channel::Receiver<MenuEvent>,
     open: MenuId,
     paste: MenuId,
     quit: MenuId,
 }
 
 impl Tray {
-    /// Must run on the main thread after the event loop exists.
-    pub fn new() -> anyhow::Result<Tray> {
+    /// Must run on the main thread after the event loop exists. Menu clicks wake `ctx`, so the UI
+    /// doesn't have to poll for them.
+    pub fn new(ctx: egui::Context) -> anyhow::Result<Tray> {
+        let (tx, events) = crossbeam_channel::unbounded();
+        MenuEvent::set_event_handler(Some(move |e| {
+            let _ = tx.send(e);
+            crate::types::wake(&ctx);
+        }));
         let open = MenuItem::new("Open Murmur", true, None);
         let paste = MenuItem::new("Paste last transcript", true, None);
         let quit = MenuItem::new("Quit Murmur", true, None);
@@ -29,11 +36,11 @@ impl Tray {
             .with_icon_as_template(true)
             .with_tooltip("Murmur")
             .build()?;
-        Ok(Tray { _icon: icon, open: open.id().clone(), paste: paste.id().clone(), quit: quit.id().clone() })
+        Ok(Tray { _icon: icon, events, open: open.id().clone(), paste: paste.id().clone(), quit: quit.id().clone() })
     }
 
     pub fn poll(&self) -> Vec<TrayAction> {
-        MenuEvent::receiver()
+        self.events
             .try_iter()
             .filter_map(|e| match e.id() {
                 id if *id == self.open => Some(TrayAction::Open),

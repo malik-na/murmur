@@ -42,6 +42,13 @@ pub fn float_over_all_spaces(title: &str) {
     }
 }
 
+/// Brings Murmur to the front. egui's `Focus` command only orders the window within Murmur, so
+/// opening the hub from the menu-bar icon while another app is active would leave it behind.
+pub fn activate_self() {
+    objc2_app_kit::NSRunningApplication::currentApplication()
+        .activateWithOptions(objc2_app_kit::NSApplicationActivationOptions::empty());
+}
+
 /// Opts out of App Nap so the event loop keeps running at full speed in the background; otherwise
 /// the pill can lag or not appear when dictation starts in another app. Lasts for the process.
 pub fn disable_app_nap() {
