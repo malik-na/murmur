@@ -154,11 +154,6 @@ impl Hub {
         self.settings_modal = Some(section);
     }
 
-    #[allow(dead_code)]
-    pub(crate) fn navigate(&mut self, route: Route) {
-        self.route = route;
-    }
-
     // ---------- lifecycle (called from ui.rs) ----------
 
     /// Writes debounced settings to disk; call every frame.

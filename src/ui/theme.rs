@@ -3,7 +3,6 @@
 //! Use [`Theme::current`] for colors and the font helpers ([`serif`], [`medium`], [`semibold`], …) or the
 //! [`TextExt`] trait (`RichText::new("Title").size(24.0).semibold()`) for typography.
 
-#![allow(dead_code)] // toolkit for the page modules; not every helper is used yet
 
 use eframe::egui::{
     self, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, FontId, RichText, Stroke, TextStyle,
@@ -136,8 +135,6 @@ pub fn icons(size: f32) -> FontId {
 pub trait TextExt {
     fn medium(self) -> Self;
     fn semibold(self) -> Self;
-    fn serif(self) -> Self;
-    fn serif_italic(self) -> Self;
 }
 
 impl TextExt for RichText {
@@ -146,12 +143,6 @@ impl TextExt for RichText {
     }
     fn semibold(self) -> Self {
         self.family(FontFamily::Name(SEMIBOLD.into()))
-    }
-    fn serif(self) -> Self {
-        self.family(FontFamily::Name(SERIF.into()))
-    }
-    fn serif_italic(self) -> Self {
-        self.family(FontFamily::Name(SERIF_ITALIC.into()))
     }
 }
 
