@@ -2,7 +2,7 @@
 
 use crate::types::*;
 use anyhow::{anyhow, Context, Result};
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use regex::{Captures, NoExpand, Regex};
 use std::time::Duration;
 
@@ -22,7 +22,7 @@ fn re(s: &str) -> Regex {
 }
 
 /// (pattern, replacement). The pattern eats the preceding whitespace and any punctuation ASR attached.
-static COMMANDS: Lazy<Vec<(Regex, &str)>> = Lazy::new(|| {
+static COMMANDS: LazyLock<Vec<(Regex, &str)>> = LazyLock::new(|| {
     vec![
         (re(r"(?i)\s*\bnew paragraph\b[,.]?\s*"), "\n\n"),
         (re(r"(?i)\s*\bnew line\b[,.]?\s*"), "\n"),
@@ -33,7 +33,7 @@ static COMMANDS: Lazy<Vec<(Regex, &str)>> = Lazy::new(|| {
     ]
 });
 
-static FILLERS: Lazy<Regex> = Lazy::new(|| re(r"(?i),?[ \t]*\b(?:u+m+|u+h+|uhm|erm|hm+)\b,?"));
+static FILLERS: LazyLock<Regex> = LazyLock::new(|| re(r"(?i),?[ \t]*\b(?:u+m+|u+h+|uhm|erm|hm+)\b,?"));
 
 pub fn format_local(input: &FormatInput) -> FormatOutput {
     let mut text = input.raw.trim().to_string();
@@ -51,7 +51,7 @@ pub fn format_local(input: &FormatInput) -> FormatOutput {
     FormatOutput { text: capitalize(&normalize(&text)), used_dict_ids }
 }
 
-static GREETING: Lazy<Regex> = Lazy::new(|| {
+static GREETING: LazyLock<Regex> = LazyLock::new(|| {
     re(r"(?i)^(?:dear|hi|hello|hey|hiya|greetings|good (?:morning|afternoon|evening)|to whom it may concern)\b")
 });
 
@@ -155,11 +155,11 @@ fn collapse_repeats(text: &str) -> String {
         .join("\n")
 }
 
-static SPACE_BEFORE_PUNCT: Lazy<Regex> = Lazy::new(|| re(r"[ \t]+([,.!?;:])"));
-static DOUBLE_PUNCT: Lazy<Regex> = Lazy::new(|| re(r",+([.!?])|([.!?])[.,]+|(,),+"));
-static MULTI_SPACE: Lazy<Regex> = Lazy::new(|| re(r"[ \t]{2,}"));
-static MANY_NEWLINES: Lazy<Regex> = Lazy::new(|| re(r"\n{3,}"));
-static PUNCT_THEN_WORD: Lazy<Regex> = Lazy::new(|| re(r"([,!?;])([A-Za-z])"));
+static SPACE_BEFORE_PUNCT: LazyLock<Regex> = LazyLock::new(|| re(r"[ \t]+([,.!?;:])"));
+static DOUBLE_PUNCT: LazyLock<Regex> = LazyLock::new(|| re(r",+([.!?])|([.!?])[.,]+|(,),+"));
+static MULTI_SPACE: LazyLock<Regex> = LazyLock::new(|| re(r"[ \t]{2,}"));
+static MANY_NEWLINES: LazyLock<Regex> = LazyLock::new(|| re(r"\n{3,}"));
+static PUNCT_THEN_WORD: LazyLock<Regex> = LazyLock::new(|| re(r"([,!?;])([A-Za-z])"));
 
 fn normalize(text: &str) -> String {
     let t = SPACE_BEFORE_PUNCT.replace_all(text, "$1");
@@ -173,7 +173,7 @@ fn normalize(text: &str) -> String {
     t.trim().to_string()
 }
 
-static LONE_I: Lazy<Regex> = Lazy::new(|| re(r"\bi\b(\.[a-z]\.)?"));
+static LONE_I: LazyLock<Regex> = LazyLock::new(|| re(r"\bi\b(\.[a-z]\.)?"));
 
 /// Capitalizes sentence starts and the pronoun "i". Dotted abbreviations ("i.e.", "e.g.") don't end sentences.
 fn capitalize(text: &str) -> String {
@@ -230,7 +230,7 @@ fn strip_period(t: &str) -> &str {
     }
 }
 
-static SENTENCE_START: Lazy<Regex> = Lazy::new(|| re(r"(^|[.!?]\s+|\n\s*)([\w']+)"));
+static SENTENCE_START: LazyLock<Regex> = LazyLock::new(|| re(r"(^|[.!?]\s+|\n\s*)([\w']+)"));
 
 fn lowercase_sentence_starts(t: &str) -> String {
     SENTENCE_START
@@ -344,7 +344,7 @@ pub fn llm_cleanup(
     clean_model_output(out).ok_or_else(|| anyhow!("Claude returned empty text"))
 }
 
-static THINK: Lazy<Regex> = Lazy::new(|| re(r"(?s)<think>.*?</think>"));
+static THINK: LazyLock<Regex> = LazyLock::new(|| re(r"(?s)<think>.*?</think>"));
 
 /// Strips echoed transcript tags and any reasoning block a local model emits.
 fn clean_model_output(out: &str) -> Option<String> {
@@ -356,7 +356,7 @@ fn clean_model_output(out: &str) -> Option<String> {
 /// One client for every model request, so dictations reuse pooled connections instead of paying
 /// DNS + TCP + TLS setup each time. Non-2xx responses are returned, not errors, so callers can read
 /// the provider's error body.
-static HTTP: Lazy<ureq::Agent> = Lazy::new(|| ureq::Agent::config_builder().http_status_as_error(false).build().into());
+static HTTP: LazyLock<ureq::Agent> = LazyLock::new(|| ureq::Agent::config_builder().http_status_as_error(false).build().into());
 
 fn post(url: impl AsRef<str>, timeout: Duration) -> ureq::RequestBuilder<ureq::typestate::WithBody> {
     HTTP.post(url.as_ref()).config().timeout_global(Some(timeout)).build()

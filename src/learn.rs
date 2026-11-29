@@ -5,7 +5,7 @@
 //! and return them as dictionary candidates.
 
 use crate::types::LearnedTerm;
-use once_cell::sync::Lazy;
+use std::sync::LazyLock;
 use std::collections::HashSet;
 
 /// Max words on either side of a replaced span.
@@ -16,7 +16,7 @@ const MAX_CHANGED_FRACTION: f32 = 0.4;
 const MIN_WORDS_FOR_REWRITE_CHECK: usize = 4;
 const MAX_TERM_CHARS: usize = 40;
 
-static COMMON: Lazy<HashSet<&'static str>> = Lazy::new(|| {
+static COMMON: LazyLock<HashSet<&'static str>> = LazyLock::new(|| {
     "the a an and or but if so to of in on at by for with from as is are was were be been am do does did \
      have has had it its this that these those there their theirs theyre they them he she him her his hers \
      we us our you your youre yours i me my mine not no yes can could will would should shall may might must \
