@@ -7,6 +7,7 @@ mod hotkey;
 mod insert;
 mod learn;
 mod observe;
+mod secrets;
 mod sound;
 mod storage;
 mod transcribe;
@@ -205,7 +206,7 @@ fn cleanup_budget(limit_ms: u64, words: u32) -> Duration {
 /// Actionable cloud failures are reported to `ui` (a toast once per kind, plus the Settings banner).
 ///
 /// The budget is enforced here, not only by the HTTP client: ureq's timeouts don't cover DNS lookup
-/// or the Keychain read of the API key (which blocks on an access prompt), either of which could
+/// or a Keychain prompt while an older build's API key is migrated, either of which could
 /// otherwise hold the paste. A late reply is dropped.
 fn ai_cleanup(
     s: &Settings,

@@ -1,15 +1,9 @@
-//! Cloud-provider API keys: macOS Keychain first, then environment variables.
+//! Cloud-provider API keys: Murmur's credentials file first, then environment variables.
 //! Key values are never logged.
 
 use crate::types::CloudProvider;
 use anyhow::{anyhow, Result};
-use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
-use std::collections::HashMap;
-use std::sync::{Mutex, OnceLock};
-
-const SERVICE: &str = "dev.naeem.murmur";
-/// errSecItemNotFound
-const ERR_NOT_FOUND: i32 = -25300;
+use std::sync::OnceLock;
 
 fn account(p: CloudProvider) -> &'static str {
     match p {
@@ -35,31 +29,8 @@ pub fn console_url(p: CloudProvider) -> &'static str {
     }
 }
 
-static KEYCHAIN_CACHE: Mutex<Option<HashMap<CloudProvider, Option<String>>>> = Mutex::new(None);
-
-fn keychain_key(p: CloudProvider) -> Option<String> {
-    let mut guard = KEYCHAIN_CACHE.lock().unwrap();
-    let cache = guard.get_or_insert_with(HashMap::new);
-    if let Some(v) = cache.get(&p) {
-        return v.clone();
-    }
-    let v = match get_generic_password(SERVICE, account(p)) {
-        Ok(bytes) => String::from_utf8(bytes).ok().map(|k| k.trim().to_string()).filter(|k| !k.is_empty()),
-        Err(e) => {
-            if e.code() != ERR_NOT_FOUND {
-                log::warn!("keychain read for {} failed: code {}", p.label(), e.code());
-            }
-            None
-        }
-    };
-    cache.insert(p, v.clone());
-    v
-}
-
-fn invalidate(p: CloudProvider) {
-    if let Some(c) = KEYCHAIN_CACHE.lock().unwrap().as_mut() {
-        c.remove(&p);
-    }
+fn saved_key(p: CloudProvider) -> Option<String> {
+    crate::secrets::get(account(p)).map(|k| k.trim().to_string()).filter(|k| !k.is_empty())
 }
 
 /// Environment lookup, cached for the process lifetime. Apps launched from Finder don't inherit
@@ -88,13 +59,13 @@ fn env_key(p: CloudProvider) -> Option<&'static str> {
 }
 
 pub fn api_key(p: CloudProvider) -> Option<String> {
-    keychain_key(p).or_else(|| env_key(p).map(str::to_string))
+    saved_key(p).or_else(|| env_key(p).map(str::to_string))
 }
 
 /// Where `api_key` would read from, for the UI.
 pub fn key_source(p: CloudProvider) -> Option<&'static str> {
-    if keychain_key(p).is_some() {
-        Some("Keychain")
+    if saved_key(p).is_some() {
+        Some("saved")
     } else if env_key(p).is_some() {
         Some("environment")
     } else {
@@ -107,20 +78,12 @@ pub fn set_api_key(p: CloudProvider, key: &str) -> Result<()> {
     if key.is_empty() {
         return Err(anyhow!("API key is empty"));
     }
-    let r = set_generic_password(SERVICE, account(p), key.as_bytes());
-    invalidate(p);
-    r.map_err(|e| anyhow!("could not save to Keychain (code {})", e.code()))
+    crate::secrets::set(account(p), key)
 }
 
-/// Removes the Keychain entry; a missing entry is not an error.
+/// Removes the saved key; a missing entry is not an error.
 pub fn delete_api_key(p: CloudProvider) -> Result<()> {
-    let r = delete_generic_password(SERVICE, account(p));
-    invalidate(p);
-    match r {
-        Ok(()) => Ok(()),
-        Err(e) if e.code() == ERR_NOT_FOUND => Ok(()),
-        Err(e) => Err(anyhow!("could not remove from Keychain (code {})", e.code())),
-    }
+    crate::secrets::delete(account(p))
 }
 
 #[cfg(test)]
