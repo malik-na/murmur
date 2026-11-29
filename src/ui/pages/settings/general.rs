@@ -135,23 +135,23 @@ fn start_download(hub: &mut Hub, file: &str) {
     let tx = hub.tx.clone();
     let file = file.to_string();
     let dest = hub.prefs.models_dir.join(&file);
-    *shared.model_status.lock().unwrap() = "downloading 0%".into();
+    shared.set_model_status("downloading 0%");
     std::thread::spawn(move || {
         let progress = |done: u64, total: Option<u64>| {
             let text = match total {
                 Some(t) if t > 0 => format!("downloading {}%", done * 100 / t),
                 _ => format!("downloading {} MB", done / 1_000_000),
             };
-            *shared.model_status.lock().unwrap() = text;
+            shared.set_model_status(text);
         };
         match crate::transcribe::download_model(&file, &dest, progress) {
             Ok(()) => {
-                *shared.model_status.lock().unwrap() = "not_loaded".into();
+                shared.set_model_status("not_loaded");
                 let _ = tx.send(AppEvent::ReloadModel);
             }
             Err(e) => {
                 log::error!("model download: {e:#}");
-                *shared.model_status.lock().unwrap() = format!("error: download failed: {e}");
+                shared.set_model_status(format!("error: download failed: {e}"));
             }
         }
     });

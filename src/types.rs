@@ -321,7 +321,12 @@ impl UiShared {
             ctx.request_repaint();
         }
     }
+    pub fn set_model_status(&self, status: impl Into<String>) {
+        *self.model_status.lock().unwrap() = status.into();
+        self.wake_ui();
+    }
     pub fn bump_data(&self) {
         self.data_version.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        self.wake_ui();
     }
 }

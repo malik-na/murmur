@@ -91,11 +91,11 @@ impl Controller {
         let file = self.settings.lock().unwrap().model_file.clone();
         let path = data_dir().join("models").join(&file);
         if !path.exists() {
-            *self.shared.model_status.lock().unwrap() = "missing".into();
+            self.shared.set_model_status("missing");
             *self.transcriber.write().unwrap() = None;
             return;
         }
-        *self.shared.model_status.lock().unwrap() = "loading".into();
+        self.shared.set_model_status("loading");
         let (shared, slot) = (self.shared.clone(), self.transcriber.clone());
         std::thread::spawn(move || {
             let status = match Transcriber::load(&path) {
@@ -108,7 +108,7 @@ impl Controller {
                 }
                 Err(e) => format!("error: {e}"),
             };
-            *shared.model_status.lock().unwrap() = status;
+            shared.set_model_status(status);
         });
     }
 

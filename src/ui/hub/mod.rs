@@ -156,10 +156,12 @@ impl Hub {
 
     // ---------- lifecycle (called from ui.rs) ----------
 
-    /// Writes debounced settings to disk; call every frame.
-    pub fn tick(&mut self) {
-        if self.save_due.is_some_and(|t| Instant::now() >= t) {
-            self.flush_settings();
+    /// Writes debounced settings to disk when due (and schedules a frame for then); call every frame.
+    pub fn tick(&mut self, ctx: &egui::Context) {
+        match self.save_due {
+            Some(t) if Instant::now() >= t => self.flush_settings(),
+            Some(t) => ctx.request_repaint_after(t - Instant::now()),
+            None => {}
         }
     }
 
