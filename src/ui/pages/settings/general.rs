@@ -59,11 +59,11 @@ pub fn show(hub: &mut Hub, ui: &mut Ui) {
                         opts.push((Some(cur.clone()), format!("{cur} (unavailable)")));
                     }
                 }
-                widgets::dropdown(ui, "mic", &mut s.input_device, &opts, CONTROL_W);
+                widgets::dropdown(ui, &mut s.input_device, &opts, CONTROL_W);
             });
             g.row("Language", "The language you speak", |ui| {
                 let opts: Vec<(String, &str)> = LANGUAGES.iter().map(|(c, n)| (c.to_string(), *n)).collect();
-                widgets::dropdown(ui, "lang", &mut s.language, &opts, CONTROL_W);
+                widgets::dropdown(ui, &mut s.language, &opts, CONTROL_W);
             });
         });
 

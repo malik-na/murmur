@@ -170,7 +170,6 @@ fn draw(ui: &mut egui::Ui, state: OverlayState, hovered: bool, shared: &UiShared
     // Corner radius: 6 for the sliver, fully round once expanded.
     let grow = ((size.y - 8.0) / 22.0).clamp(0.0, 1.0);
     let radius = CornerRadius::from(6.0 + (size.y / 2.0 - 6.0) * grow);
-    let resting_look = state == OverlayState::Resting && !hovered;
 
     // Fill: black @ 55% (sliver) -> @ 85% (active); the expansion animation drives the blend.
     let fill = Color32::from_black_alpha((140.0 + (217.0 - 140.0) * grow) as u8);
@@ -182,7 +181,6 @@ fn draw(ui: &mut egui::Ui, state: OverlayState, hovered: bool, shared: &UiShared
     };
     painter.rect_filled(rect, radius, fill);
     painter.rect_stroke(rect, radius, stroke, StrokeKind::Inside);
-    let _ = resting_look;
 
     // Content fades in once the pill has (mostly) grown.
     let alpha = ((size.y - 18.0) / 12.0).clamp(0.0, 1.0);

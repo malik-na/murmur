@@ -41,11 +41,6 @@ impl Section {
         }
     }
 
-    /// Serif title at the top of the pane.
-    pub fn title(self) -> &'static str {
-        self.label()
-    }
-
     pub fn icon(self) -> Icon {
         match self {
             Section::General => Icon::Sliders,

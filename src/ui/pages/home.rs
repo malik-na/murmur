@@ -79,7 +79,7 @@ fn stats_card(hub: &mut Hub, ui: &mut Ui, t: &Theme) {
     let rows = [
         (format_compact(s.total_words), "total words"),
         (format!("{:.0}", s.average_wpm), "wpm"),
-        (s.day_streak.to_string(), if s.day_streak == 1 { "day streak" } else { "day streak" }),
+        (s.day_streak.to_string(), "day streak"),
     ];
     let status = hub.shared.model_status.lock().unwrap().clone();
     let settings = hub.settings_snapshot();
