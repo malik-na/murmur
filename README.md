@@ -57,7 +57,7 @@ See [SPEC.md](SPEC.md) for architecture and module contracts and [UI_SPEC.md](UI
 
 ## Privacy
 
-Audio and transcripts stay on your Mac unless you enable a cloud provider for AI cleanup, in which case the transcript text (not audio) is sent to that provider. API keys are stored in the macOS Keychain.
+Audio and transcripts stay on your Mac unless you enable a cloud provider for AI cleanup, in which case the transcript text (not audio) is sent to that provider. API keys and the ChatGPT sign-in are stored in `~/Library/Application Support/Murmur/credentials.json`, readable only by your user account (mode 600). They used to live in the macOS Keychain, but because Murmur is self-signed, macOS asked for your login password after every rebuild; existing Keychain entries move to the file automatically the first time they are read.
 
 ## License
 

@@ -52,7 +52,7 @@ pub fn show(hub: &mut Hub, ui: &mut Ui) {
                     "Signed in with ChatGPT".to_string()
                 } else {
                     match crate::accounts::key_source(provider) {
-                        Some("Keychain") => "API key saved in Keychain".to_string(),
+                        Some("saved") => "API key saved".to_string(),
                         Some(_) => "Using API key from environment variable".to_string(),
                         None => "No API key yet".to_string(),
                     }

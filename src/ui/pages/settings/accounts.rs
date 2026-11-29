@@ -1,4 +1,4 @@
-//! Accounts & keys: ChatGPT sign-in and per-provider API keys (Keychain), with a connection test.
+//! Accounts & keys: ChatGPT sign-in and per-provider API keys, with a connection test.
 
 use super::{AuthEvent, TestState};
 use crate::types::*;
@@ -48,7 +48,7 @@ fn key_group(hub: &mut Hub, ui: &mut Ui, provider: CloudProvider, model: String)
     use crate::accounts;
     let t = Theme::of(ui);
     let status = match accounts::key_source(provider) {
-        Some("Keychain") => "Saved in Keychain",
+        Some("saved") => "Saved",
         Some(_) => "Using environment variable",
         None => "No key saved",
     };
@@ -71,7 +71,7 @@ fn key_group(hub: &mut Hub, ui: &mut Ui, provider: CloudProvider, model: String)
                     });
                     st.key_input.clear();
                 }
-                if ui.add_enabled(accounts::key_source(provider) == Some("Keychain"), Button::secondary("Remove").height(32.0)).clicked() {
+                if ui.add_enabled(accounts::key_source(provider) == Some("saved"), Button::secondary("Remove").height(32.0)).clicked() {
                     st.key_msg = Some(match accounts::delete_api_key(provider) {
                         Ok(()) => (provider, true, "Removed".to_string()),
                         Err(e) => (provider, false, format!("{e:#}")),

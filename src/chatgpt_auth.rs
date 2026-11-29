@@ -5,7 +5,7 @@
 //! registration with `client_id=dynamic_agent_client`, a loopback redirect on 127.0.0.1, PKCE S256,
 //! rotating refresh tokens. Endpoints match https://auth.openai.com/.well-known/openid-configuration.
 //!
-//! Keychain (service "dev.naeem.murmur"):
+//! Stored in Murmur's credentials file (see `secrets`):
 //! - "chatgpt-host-id": this Mac's stable `ext_agent_host_id` (`urn:uuid:<v4>`), kept across sign-outs.
 //! - "chatgpt-oauth": the signed-in session (tokens, issued client id, scopes, expiry, identity).
 //! - "chatgpt-registration": the issued client id and identity, kept after sign-out so signing in
@@ -16,7 +16,6 @@
 use anyhow::{anyhow, bail, Context, Result};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
-use security_framework::passwords::{delete_generic_password, get_generic_password, set_generic_password};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -34,12 +33,9 @@ pub struct Account {
     pub plan_usage: bool,
 }
 
-const SERVICE: &str = "dev.naeem.murmur";
 const SESSION_ACCOUNT: &str = "chatgpt-oauth";
 const HOST_ID_ACCOUNT: &str = "chatgpt-host-id";
 const REGISTRATION_ACCOUNT: &str = "chatgpt-registration";
-/// errSecItemNotFound
-const ERR_NOT_FOUND: i32 = -25300;
 
 const ISSUER: &str = "https://auth.openai.com";
 const AUTHORIZE_URL: &str = "https://auth.openai.com/api/accounts/authorize";
@@ -101,38 +97,13 @@ struct Registration {
     id_token: Option<String>,
 }
 
-/// Outer None: not loaded from the Keychain yet.
+/// Outer None: not loaded from the credentials file yet.
 static SESSION: Mutex<Option<Option<Session>>> = Mutex::new(None);
 /// Serializes refreshes (the refresh token rotates), sign-in completion and sign-out.
 static REFRESH: Mutex<()> = Mutex::new(());
 
-fn kc_get(account: &str) -> Option<String> {
-    match get_generic_password(SERVICE, account) {
-        Ok(bytes) => String::from_utf8(bytes).ok().filter(|s| !s.trim().is_empty()),
-        Err(e) => {
-            if e.code() != ERR_NOT_FOUND {
-                log::warn!("keychain read for {account} failed: code {}", e.code());
-            }
-            None
-        }
-    }
-}
-
-fn kc_set(account: &str, value: &str) -> Result<()> {
-    set_generic_password(SERVICE, account, value.as_bytes())
-        .map_err(|e| anyhow!("could not save to Keychain (code {})", e.code()))
-}
-
-fn kc_delete(account: &str) -> Result<()> {
-    match delete_generic_password(SERVICE, account) {
-        Ok(()) => Ok(()),
-        Err(e) if e.code() == ERR_NOT_FOUND => Ok(()),
-        Err(e) => Err(anyhow!("could not remove from Keychain (code {})", e.code())),
-    }
-}
-
 fn load_json<T: for<'de> Deserialize<'de>>(account: &str) -> Option<T> {
-    let raw = kc_get(account)?;
+    let raw = crate::secrets::get(account)?;
     match serde_json::from_str(&raw) {
         Ok(v) => Some(v),
         Err(_) => {
@@ -150,15 +121,15 @@ fn cached_session() -> Option<Session> {
     guard.clone().flatten()
 }
 
-/// Updates the cache first so a Keychain failure can't resurrect a rotated-away refresh token.
+/// Updates the cache first so a save failure can't resurrect a rotated-away refresh token.
 fn save_session(s: &Session) -> Result<()> {
     *SESSION.lock().unwrap() = Some(Some(s.clone()));
-    kc_set(SESSION_ACCOUNT, &serde_json::to_string(s)?)
+    crate::secrets::set(SESSION_ACCOUNT, &serde_json::to_string(s)?)
 }
 
 fn clear_session() -> Result<()> {
     *SESSION.lock().unwrap() = Some(None);
-    kc_delete(SESSION_ACCOUNT)
+    crate::secrets::delete(SESSION_ACCOUNT)
 }
 
 fn load_registration() -> Option<Registration> {
@@ -166,16 +137,16 @@ fn load_registration() -> Option<Registration> {
 }
 
 fn save_registration(r: &Registration) -> Result<()> {
-    kc_set(REGISTRATION_ACCOUNT, &serde_json::to_string(r)?)
+    crate::secrets::set(REGISTRATION_ACCOUNT, &serde_json::to_string(r)?)
 }
 
 /// This host's stable `ext_agent_host_id`, created once (overview page: "Host-ID").
 fn host_id() -> Result<String> {
-    if let Some(id) = kc_get(HOST_ID_ACCOUNT) {
+    if let Some(id) = crate::secrets::get(HOST_ID_ACCOUNT) {
         return Ok(id.trim().to_string());
     }
     let id = format!("urn:uuid:{}", uuid::Uuid::new_v4());
-    kc_set(HOST_ID_ACCOUNT, &id).context("saving the ChatGPT host id")?;
+    crate::secrets::set(HOST_ID_ACCOUNT, &id).context("saving the ChatGPT host id")?;
     Ok(id)
 }
 
@@ -195,7 +166,7 @@ fn auth_agent() -> ureq::Agent {
 // Public API
 // ---------------------------------------------------------------------------------------------
 
-/// Signed-in account from the Keychain, without network access.
+/// Signed-in account from the credentials file, without network access.
 pub fn account() -> Option<Account> {
     cached_session().map(|s| Account { email: s.email.clone(), plan_usage: s.plan_usage() })
 }
@@ -255,7 +226,7 @@ pub fn sign_in() -> Result<Account> {
                     && matches!(code.as_deref(), Some("invalid_client" | "unauthorized_client"))
                 {
                     // The saved registration is gone (e.g. disconnected in ChatGPT): register afresh next time.
-                    let _ = kc_delete(REGISTRATION_ACCOUNT);
+                    let _ = crate::secrets::delete(REGISTRATION_ACCOUNT);
                 }
                 bail!(message);
             }
@@ -332,7 +303,7 @@ pub fn access_token() -> Option<String> {
     match refresh(&s) {
         Ok(new) => {
             if let Err(e) = save_session(&new) {
-                log::warn!("ChatGPT: refreshed session not saved to Keychain: {e:#}");
+                log::warn!("ChatGPT: refreshed session not saved: {e:#}");
             }
             log::info!("ChatGPT: access token refreshed");
             new.plan_usage().then_some(new.access_token)
@@ -345,7 +316,7 @@ pub fn access_token() -> Option<String> {
         Err(TokenError::InvalidClient(_)) => {
             log::warn!("ChatGPT: registration rejected (invalid_client); signed out");
             let _ = clear_session();
-            let _ = kc_delete(REGISTRATION_ACCOUNT);
+            let _ = crate::secrets::delete(REGISTRATION_ACCOUNT);
             None
         }
         Err(TokenError::Other(e)) => {
@@ -373,7 +344,7 @@ fn exchange_code(flow: &Flow, ex: &Exchange) -> Result<Account, SignInError> {
         TokenError::Unusable(err) => SignInError::Unusable(err),
         TokenError::InvalidClient(err) => {
             if a.registration.is_some() {
-                let _ = kc_delete(REGISTRATION_ACCOUNT);
+                let _ = crate::secrets::delete(REGISTRATION_ACCOUNT);
             }
             SignInError::Fatal(anyhow!("OpenAI rejected Murmur's registration ({err}). Please try signing in again."))
         }
@@ -403,7 +374,7 @@ fn finish_sign_in(flow: &Flow, ex: &Exchange, tokens: TokenSet) -> Result<Accoun
     if let Some(saved) = a.registration.as_ref().and_then(|r| r.subject.as_deref()) {
         if saved != claims.sub {
             // Keep accounts apart: the next attempt registers the newly chosen account from scratch.
-            let _ = kc_delete(REGISTRATION_ACCOUNT);
+            let _ = crate::secrets::delete(REGISTRATION_ACCOUNT);
             bail!("That's a different ChatGPT account from the one Murmur was registered with. Sign in again to add it.");
         }
     }
@@ -868,7 +839,7 @@ fn parse_token_response(status: u16, body: &str) -> Result<TokenSet, TokenError>
 }
 
 // ---------------------------------------------------------------------------------------------
-// Sign-in state machine (pure; the network and Keychain stay in `sign_in`)
+// Sign-in state machine (pure; the network and storage stay in `sign_in`)
 // ---------------------------------------------------------------------------------------------
 
 /// Fresh per-attempt values (sign-in.md §2).
