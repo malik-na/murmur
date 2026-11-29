@@ -314,11 +314,6 @@ pub fn llm_cleanup(
     api_key: &str,
     timeout: Duration,
 ) -> Result<String> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(timeout))
-        .http_status_as_error(false)
-        .build()
-        .into();
     let body = serde_json::json!({
         "model": model,
         "max_tokens": max_tokens_for(text),
@@ -328,8 +323,7 @@ pub fn llm_cleanup(
         "system": system_prompt(),
         "messages": [{ "role": "user", "content": user_message(text, category, tone, vocabulary) }],
     });
-    let mut resp = agent
-        .post("https://api.anthropic.com/v1/messages")
+    let mut resp = post("https://api.anthropic.com/v1/messages", timeout)
         .header("x-api-key", api_key)
         .header("anthropic-version", "2023-06-01")
         .header("content-type", "application/json")
@@ -359,8 +353,13 @@ fn clean_model_output(out: &str) -> Option<String> {
     (!out.is_empty()).then(|| out.to_string())
 }
 
-fn local_agent(timeout: Duration) -> ureq::Agent {
-    ureq::Agent::config_builder().timeout_global(Some(timeout)).http_status_as_error(false).build().into()
+/// One client for every model request, so dictations reuse pooled connections instead of paying
+/// DNS + TCP + TLS setup each time. Non-2xx responses are returned, not errors, so callers can read
+/// the provider's error body.
+static HTTP: Lazy<ureq::Agent> = Lazy::new(|| ureq::Agent::config_builder().http_status_as_error(false).build().into());
+
+fn post(url: impl AsRef<str>, timeout: Duration) -> ureq::RequestBuilder<ureq::typestate::WithBody> {
+    HTTP.post(url.as_ref()).config().timeout_global(Some(timeout)).build()
 }
 
 pub const OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
@@ -399,7 +398,7 @@ pub fn openai_compatible_cleanup(
         // Local server only (LM Studio): keep the model loaded between dictations.
         body["ttl"] = LOCAL_MODEL_TTL_SECS.into();
     }
-    let mut req = local_agent(timeout).post(format!("{}/chat/completions", base_url.trim_end_matches('/')));
+    let mut req = post(format!("{}/chat/completions", base_url.trim_end_matches('/')), timeout);
     if let Some(b) = bearer {
         req = req.header("Authorization", format!("Bearer {b}"));
     }
@@ -611,8 +610,7 @@ fn chatgpt_plan_request(
 ) -> Result<String> {
     use std::io::BufRead;
     let body = responses_body(model, instructions, text);
-    let mut resp = local_agent(timeout)
-        .post(format!("{OPENAI_BASE_URL}/responses"))
+    let mut resp = post(format!("{OPENAI_BASE_URL}/responses"), timeout)
         .header("Authorization", format!("Bearer {access_token}"))
         .header("Accept", "text/event-stream")
         .send_json(&body)
@@ -688,13 +686,11 @@ pub fn provider_error_message(provider: CloudProvider, status: u16, detail: &str
 /// Sends a tiny cleanup request to check the key and model. Error text is safe to show.
 pub fn test_provider(p: CloudProvider, model: &str, key: &str) -> Result<()> {
     let timeout = Duration::from_secs(10);
-    let agent = local_agent(timeout);
     let system = system_prompt();
     let user = user_message("hello world", StyleCategory::Other, Tone::Casual, &[]);
     let (req, body) = match p {
         CloudProvider::Claude => (
-            agent
-                .post("https://api.anthropic.com/v1/messages")
+            post("https://api.anthropic.com/v1/messages", timeout)
                 .header("x-api-key", key)
                 .header("anthropic-version", "2023-06-01"),
             serde_json::json!({
@@ -705,7 +701,7 @@ pub fn test_provider(p: CloudProvider, model: &str, key: &str) -> Result<()> {
         CloudProvider::ChatGpt | CloudProvider::Grok => {
             let base = if p == CloudProvider::Grok { XAI_BASE_URL } else { OPENAI_BASE_URL };
             (
-                agent.post(format!("{base}/chat/completions")).header("Authorization", format!("Bearer {key}")),
+                post(format!("{base}/chat/completions"), timeout).header("Authorization", format!("Bearer {key}")),
                 openai_body(model, user, 64),
             )
         }
@@ -728,8 +724,7 @@ pub fn local_llm_ping(base_url: &str, model: &str) -> Result<()> {
         "ttl": LOCAL_MODEL_TTL_SECS,
         "messages": [{ "role": "user", "content": "ok" }],
     });
-    let resp = local_agent(Duration::from_secs(120))
-        .post(format!("{}/chat/completions", base_url.trim_end_matches('/')))
+    let resp = post(format!("{}/chat/completions", base_url.trim_end_matches('/')), Duration::from_secs(120))
         .send_json(&body)
         .context("local model unreachable")?;
     anyhow::ensure!(resp.status().is_success(), "local model {}", resp.status());
@@ -777,6 +772,20 @@ pub fn word_count(text: &str) -> u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn post_applies_per_request_timeout() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/", server.local_addr().unwrap());
+        // Accept and hold the connection without ever answering.
+        std::thread::spawn(move || {
+            let _conn = server.accept();
+            std::thread::sleep(Duration::from_secs(5));
+        });
+        let t = std::time::Instant::now();
+        assert!(post(url, Duration::from_millis(200)).send_json(serde_json::json!({})).is_err());
+        assert!(t.elapsed() < Duration::from_secs(2), "took {:?}", t.elapsed());
+    }
 
     fn dict(id: &str, phrase: &str, replacement: Option<&str>, is_snippet: bool) -> DictEntry {
         DictEntry {
