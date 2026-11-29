@@ -43,11 +43,7 @@ pub fn show(hub: &mut Hub, ui: &mut Ui) {
                     }
                 });
                 let provider = s.cloud_provider;
-                let model = match provider {
-                    CloudProvider::Claude => &mut s.llm_model,
-                    CloudProvider::ChatGpt => &mut s.openai_model,
-                    CloudProvider::Grok => &mut s.grok_model,
-                };
+                let model = s.model_for_mut(provider);
                 g.row(&format!("{} model", provider.label()), "Model id used for cleanup", |ui| {
                     widgets::input_field(ui, model, "Model id", 260.0, false);
                 });
@@ -106,19 +102,8 @@ pub(super) fn cloud_issue_card(hub: &mut Hub, ui: &mut Ui, s: &mut Settings) {
         CloudIssueKind::BadKey | CloudIssueKind::UnknownModel => t.danger,
     };
     let signed_in = p == CloudProvider::ChatGpt && crate::chatgpt_auth::account().is_some();
-    let current_model = match p {
-        CloudProvider::Claude => s.llm_model.clone(),
-        CloudProvider::ChatGpt => s.openai_model.clone(),
-        CloudProvider::Grok => s.grok_model.clone(),
-    };
-    let default_model = {
-        let d = Settings::default();
-        match p {
-            CloudProvider::Claude => d.llm_model,
-            CloudProvider::ChatGpt => d.openai_model,
-            CloudProvider::Grok => d.grok_model,
-        }
-    };
+    let current_model = s.model_for(p).to_string();
+    let default_model = Settings::default().model_for(p).to_string();
     let title = match issue.kind {
         CloudIssueKind::Billing => format!("{} account is out of credit", p.label()),
         CloudIssueKind::BadKey if signed_in => "ChatGPT session expired — sign in again".to_string(),
@@ -166,11 +151,7 @@ pub(super) fn cloud_issue_card(hub: &mut Hub, ui: &mut Ui, s: &mut Settings) {
                     }
                     CloudIssueKind::UnknownModel => {
                         if ui.add(Button::primary(format!("Use {default_model}")).height(32.0)).clicked() {
-                            match p {
-                                CloudProvider::Claude => s.llm_model = default_model.clone(),
-                                CloudProvider::ChatGpt => s.openai_model = default_model.clone(),
-                                CloudProvider::Grok => s.grok_model = default_model.clone(),
-                            }
+                            *s.model_for_mut(p) = default_model.clone();
                             dismiss = true;
                         }
                     }

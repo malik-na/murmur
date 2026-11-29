@@ -40,11 +40,7 @@ pub fn show(hub: &mut Hub, ui: &mut Ui) {
         widgets::group_header(ui, "API key");
     }
 
-    let model = match provider {
-        CloudProvider::Claude => settings.llm_model.clone(),
-        CloudProvider::ChatGpt => settings.openai_model.clone(),
-        CloudProvider::Grok => settings.grok_model.clone(),
-    };
+    let model = settings.model_for(provider).to_string();
     key_group(hub, ui, provider, model);
 }
 
