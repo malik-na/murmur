@@ -681,6 +681,13 @@ fn main() -> anyhow::Result<()> {
     if let Err(e) = hotkey::start_hotkey_listener(tx.clone(), shared.dictation_active.clone()) {
         *shared.last_error.lock().unwrap() = Some(format!("Hotkey unavailable: {e}"));
         log::error!("hotkey listener failed: {e}");
+    } else if !hotkey::input_monitoring_granted() {
+        *shared.last_error.lock().unwrap() = Some(
+            "Input Monitoring is off for Murmur, so the dictation key only works while Murmur is in front. \
+             Turn it on in System Settings > Privacy & Security > Input Monitoring, then reopen Murmur."
+                .into(),
+        );
+        log::warn!("Input Monitoring permission missing: hotkeys only work while Murmur is frontmost");
     }
 
     let controller = Controller {
